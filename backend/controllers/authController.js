@@ -109,5 +109,85 @@ const registerUser = async (req, res) => {
         });
     }
 };
+const loginUser = async (req, res) => {
+    try {
+        if (!process.env.JWT_SECRET) {
+            return res.status(500).json({
+                success: false,
+                message: "Authentication configuration is missing"
+            });
+        }
 
-module.exports = { registerUser };
+        const { email, password } = req.body;
+
+        if (
+            typeof email !== "string" ||
+            typeof password !== "string" ||
+            !email.trim() ||
+            !password
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Email and password are required"
+            });
+        }
+
+        const cleanEmail = email.trim().toLowerCase();
+
+        // Find user and include passwordHash
+        const user = await User.findOne({
+            email: cleanEmail
+        }).select("+passwordHash");
+
+        if (!user) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid email or password"
+            });
+        }
+
+        // Compare entered password with stored hash
+        const isPasswordValid = await bcrypt.compare(
+            password,
+            user.passwordHash
+        );
+
+        if (!isPasswordValid) {
+            return res.status(401).json({
+                success: false,
+                message: "Invalid email or password"
+            });
+        }
+
+        // Generate JWT
+        const token = jwt.sign(
+            { sub: user._id.toString() },
+            process.env.JWT_SECRET,
+            { expiresIn: "1d" }
+        );
+
+        return res.status(200).json({
+            success: true,
+            message: "Login successful",
+            token,
+            user: {
+                id: user._id,
+                name: user.name,
+                email: user.email,
+                roles: user.roles
+            }
+        });
+
+    } catch (error) {
+        console.error("Login error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Something went wrong during login"
+        });
+    }
+};
+module.exports = {
+    registerUser,
+    loginUser
+};
