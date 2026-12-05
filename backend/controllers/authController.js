@@ -187,7 +187,20 @@ const loginUser = async (req, res) => {
         });
     }
 };
+
+const getCurrentUser = (req, res) => {
+    return res.status(200).json({
+        success: true,
+        user: {
+            id: req.user._id,
+            name: req.user.name,
+            email: req.user.email,
+            roles: req.user.roles
+        }
+    });
+};
 module.exports = {
     registerUser,
-    loginUser
+    loginUser,
+    getCurrentUser
 };
