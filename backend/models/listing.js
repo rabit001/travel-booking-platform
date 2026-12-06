@@ -125,6 +125,11 @@ const listingSchema = new mongoose.Schema(
                 storageKey: String
             }
         ],
+        bookingLockVersion: {
+            type: Number,
+            default: 0,
+            select: false
+        },
 
         status: {
             type: String,
