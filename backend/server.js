@@ -8,12 +8,12 @@ const app = express();
 const PORT = process.env.PORT || 5000;
 
 const authRoutes = require("./routes/authRoutes");
-
+const listingRoutes = require("./routes/listingRoutes");
 // Middleware
 app.use(cors());
 app.use(express.json());
 app.use("/api/auth", authRoutes);
-
+app.use("/api/listings", listingRoutes);
 // Home route
 app.get("/", (req, res) => {
     res.send("Travel Booking API is running");

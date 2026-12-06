@@ -1,0 +1,474 @@
+const Listing = require("../models/listing");
+
+// Escape special regex characters in city names
+const escapeRegex = (value) => {
+    return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+};
+
+const getListings = async (req, res) => {
+    try {
+        const {
+            city,
+            propertyType,
+            guests,
+            minPrice,
+            maxPrice,
+            page = "1",
+            limit = "12"
+        } = req.query;
+
+        // Only published listings are visible publicly
+        const filter = {
+            status: "published"
+        };
+
+        // Filter by city
+        if (city !== undefined) {
+            if (typeof city !== "string" || !city.trim()) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid city"
+                });
+            }
+
+            filter["location.city"] = {
+                $regex: `^${escapeRegex(city.trim())}$`,
+                $options: "i"
+            };
+        }
+
+        // Filter by property type
+        if (propertyType !== undefined) {
+            const allowedTypes =
+                Listing.schema.path("propertyType").enumValues;
+
+            if (
+                typeof propertyType !== "string" ||
+                !allowedTypes.includes(propertyType)
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid property type"
+                });
+            }
+
+            filter.propertyType = propertyType;
+        }
+
+        // Filter by minimum guest capacity
+        if (guests !== undefined) {
+            const guestCount = Number(guests);
+
+            if (!Number.isInteger(guestCount) || guestCount < 1) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Guests must be a positive whole number"
+                });
+            }
+
+            filter.maxGuests = {
+                $gte: guestCount
+            };
+        }
+
+        // Filter by price range
+        const priceFilter = {};
+
+        if (minPrice !== undefined) {
+            const minimum = Number(minPrice);
+
+            if (!Number.isFinite(minimum) || minimum < 0) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Minimum price must be a valid non-negative number"
+                });
+            }
+
+            priceFilter.$gte = minimum;
+        }
+
+        if (maxPrice !== undefined) {
+            const maximum = Number(maxPrice);
+
+            if (!Number.isFinite(maximum) || maximum < 0) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Maximum price must be a valid non-negative number"
+                });
+            }
+
+            priceFilter.$lte = maximum;
+        }
+
+        if (
+            priceFilter.$gte !== undefined &&
+            priceFilter.$lte !== undefined &&
+            priceFilter.$gte > priceFilter.$lte
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Minimum price cannot exceed maximum price"
+            });
+        }
+
+        if (Object.keys(priceFilter).length > 0) {
+            filter.pricePerNight = priceFilter;
+        }
+
+        // Validate pagination
+        const currentPage = Number(page);
+        const pageLimit = Number(limit);
+
+        if (
+            !Number.isInteger(currentPage) ||
+            currentPage < 1 ||
+            !Number.isInteger(pageLimit) ||
+            pageLimit < 1 ||
+            pageLimit > 50
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid page or limit value"
+            });
+        }
+
+        const skip = (currentPage - 1) * pageLimit;
+
+        // Fetch listings and total count
+        const [listings, total] = await Promise.all([
+            Listing.find(filter)
+                .select("-__v -images.storageKey")
+                .populate("host", "name")
+                .sort({ createdAt: -1 })
+                .skip(skip)
+                .limit(pageLimit),
+
+            Listing.countDocuments(filter)
+        ]);
+
+        return res.status(200).json({
+            success: true,
+            pagination: {
+                total,
+                page: currentPage,
+                limit: pageLimit,
+                totalPages: Math.ceil(total / pageLimit)
+            },
+            listings
+        });
+
+    } catch (error) {
+        console.error("Fetch listings error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Something went wrong while fetching listings"
+        });
+    }
+};
+
+const getListingById = async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        // Validate MongoDB ObjectId
+        if (!/^[0-9a-fA-F]{24}$/.test(id)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid listing ID"
+            });
+        }
+
+        const listing = await Listing.findOne({
+            _id: id,
+            status: "published"
+        })
+            .select("-__v -images.storageKey")
+            .populate("host", "name");
+
+        if (!listing) {
+            return res.status(404).json({
+                success: false,
+                message: "Listing not found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            listing
+        });
+
+    } catch (error) {
+        console.error("Fetch listing error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Something went wrong while fetching listing"
+        });
+    }
+};
+
+const createListing = async (req, res) => {
+    try {
+        const {
+            title,
+            description,
+            propertyType,
+            location,
+            pricePerNight,
+            currency = "INR",
+            maxGuests,
+            bedrooms,
+            beds,
+            bathrooms,
+            amenities = [],
+            images = [],
+            status = "draft"
+        } = req.body || {};
+
+        // Validate required text fields
+        if (
+            typeof title !== "string" ||
+            !title.trim() ||
+            title.trim().length > 100 ||
+            typeof description !== "string" ||
+            !description.trim() ||
+            typeof propertyType !== "string"
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Valid title, description and property type are required"
+            });
+        }
+
+        const allowedTypes =
+            Listing.schema.path("propertyType").enumValues;
+
+        if (!allowedTypes.includes(propertyType)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid property type"
+            });
+        }
+
+        // Validate location
+        if (!location || typeof location !== "object") {
+            return res.status(400).json({
+                success: false,
+                message: "Location is required"
+            });
+        }
+
+        const { address, city, country, coordinates } = location;
+
+        if (
+            typeof address !== "string" || !address.trim() ||
+            typeof city !== "string" || !city.trim() ||
+            typeof country !== "string" || !country.trim()
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Address, city and country are required"
+            });
+        }
+
+        // Validate coordinates when provided
+        if (coordinates !== undefined) {
+            if (
+                coordinates?.type !== "Point" ||
+                !Array.isArray(coordinates.coordinates) ||
+                coordinates.coordinates.length !== 2
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Coordinates must be a GeoJSON Point"
+                });
+            }
+
+            const [longitude, latitude] = coordinates.coordinates;
+
+            if (
+                !Number.isFinite(longitude) ||
+                !Number.isFinite(latitude) ||
+                longitude < -180 || longitude > 180 ||
+                latitude < -90 || latitude > 90
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Invalid longitude or latitude"
+                });
+            }
+        }
+
+        // Validate price and guest capacity
+        if (
+            typeof pricePerNight !== "number" ||
+            !Number.isFinite(pricePerNight) ||
+            pricePerNight < 0
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Price must be a valid non-negative number"
+            });
+        }
+
+        if (
+            !Number.isInteger(maxGuests) ||
+            maxGuests < 1
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Maximum guests must be a positive whole number"
+            });
+        }
+
+        // Validate optional numeric fields
+        const optionalNumbers = [
+            { value: bedrooms, min: 0, name: "Bedrooms" },
+            { value: beds, min: 1, name: "Beds" },
+            { value: bathrooms, min: 0, name: "Bathrooms" }
+        ];
+
+        for (const field of optionalNumbers) {
+            if (
+                field.value !== undefined &&
+                (!Number.isFinite(field.value) ||
+                    field.value < field.min)
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: `${field.name} has an invalid value`
+                });
+            }
+        }
+
+        // Validate currency
+        if (
+            typeof currency !== "string" ||
+            !/^[A-Z]{3}$/i.test(currency)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Currency must be a valid 3-letter code"
+            });
+        }
+
+        // Validate amenities
+        if (
+            !Array.isArray(amenities) ||
+            amenities.some(item =>
+                typeof item !== "string" || !item.trim()
+            )
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Amenities must be an array of non-empty strings"
+            });
+        }
+
+        // Validate image URLs
+        if (!Array.isArray(images)) {
+            return res.status(400).json({
+                success: false,
+                message: "Images must be an array"
+            });
+        }
+
+        const cleanImages = [];
+
+        for (const image of images) {
+            if (
+                !image ||
+                typeof image.url !== "string"
+            ) {
+                return res.status(400).json({
+                    success: false,
+                    message: "Every image must have a URL"
+                });
+            }
+
+            try {
+                const parsedUrl = new URL(image.url);
+
+                if (!["http:", "https:"].includes(parsedUrl.protocol)) {
+                    throw new Error("Invalid protocol");
+                }
+            } catch {
+                return res.status(400).json({
+                    success: false,
+                    message: "Every image must have a valid HTTP or HTTPS URL"
+                });
+            }
+
+            cleanImages.push({
+                url: image.url.trim()
+            });
+        }
+
+        // A listing can be saved as a draft or published
+        if (!["draft", "published"].includes(status)) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid listing status"
+            });
+        }
+
+        // Create listing with authenticated user as its owner
+        const listing = await Listing.create({
+            host: req.user._id,
+            title: title.trim(),
+            description: description.trim(),
+            propertyType,
+            location: {
+                address: address.trim(),
+                city: city.trim(),
+                country: country.trim(),
+                ...(coordinates && { coordinates })
+            },
+            pricePerNight,
+            currency: currency.toUpperCase(),
+            maxGuests,
+            bedrooms,
+            beds,
+            bathrooms,
+            amenities: amenities.map(item => item.trim()),
+            images: cleanImages,
+            status
+        });
+
+        await listing.populate("host", "name");
+
+        return res.status(201).json({
+            success: true,
+            message: "Listing created successfully",
+            listing
+        });
+
+    } catch (error) {
+    console.error("Create listing error details:", error);
+
+    return res.status(500).json({
+        success: false,
+        message: "Something went wrong while creating listing"
+    });
+
+
+        if (error.name === "ValidationError") {
+            return res.status(400).json({
+                success: false,
+                message: error.message
+            });
+        }
+
+        return res.status(500).json({
+            success: false,
+            message: "Something went wrong while creating listing"
+        });
+    }
+};
+
+module.exports = {
+    getListings,
+    getListingById,
+    createListing
+};

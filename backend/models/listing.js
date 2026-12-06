@@ -1,4 +1,34 @@
-const mongoose = require("mongoose");
+const mongoose = require("mongoose")
+
+const geoPointSchema = new mongoose.Schema(
+    {
+        type: {
+            type: String,
+            enum: ["Point"],
+            required: true
+        },
+        coordinates: {
+            type: [Number],
+            required: true,
+            validate: {
+                validator: function (value) {
+                    return (
+                        Array.isArray(value) &&
+                        value.length === 2 &&
+                        Number.isFinite(value[0]) &&
+                        Number.isFinite(value[1]) &&
+                        value[0] >= -180 &&
+                        value[0] <= 180 &&
+                        value[1] >= -90 &&
+                        value[1] <= 90
+                    );
+                },
+                message: "Coordinates must contain valid longitude and latitude"
+            }
+        }
+    },
+    { _id: false }
+)
 
 const listingSchema = new mongoose.Schema(
     {
@@ -28,35 +58,23 @@ const listingSchema = new mongoose.Schema(
         },
 
         location: {
-            address: {
-                type: String,
-                required: true
-            },
-            city: {
-                type: String,
-                required: true
-            },
-            country: {
-                type: String,
-                required: true
-            },
-            coordinates: {
-                type: {
-                    type: String,
-                    enum: ["Point"],
-                    default: "Point"
-                },
-                coordinates: {
-                    type: [Number],
-                    validate: {
-                        validator: function (value) {
-                            return value.length === 2;
-                        },
-                        message: "Coordinates must contain longitude and latitude"
-                    }
-                }
-            }
-        },
+    address: {
+        type: String,
+        required: true
+    },
+    city: {
+        type: String,
+        required: true
+    },
+    country: {
+        type: String,
+        required: true
+    },
+    coordinates: {
+        type: geoPointSchema,
+        default: undefined
+    }
+},
 
         pricePerNight: {
             type: Number,
@@ -119,7 +137,6 @@ const listingSchema = new mongoose.Schema(
     }
 );
 
-// Index for location-based queries
 listingSchema.index({
     "location.coordinates": "2dsphere"
 });
