@@ -1,4 +1,4 @@
-
+import { getMyBookings ,cancelBooking } from "./services/bookingService";
 import { useEffect, useState } from "react";
 import {
     getListings,
@@ -16,6 +16,11 @@ function App() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [showBooking, setShowBooking] = useState(false);
+const [showBookings, setShowBookings] = useState(false);
+
+const [bookings, setBookings] = useState([]);
+const [bookingsLoading, setBookingsLoading] = useState(false);
+const [bookingsError, setBookingsError] = useState("");
 
     const [user, setUser] = useState(() => {
         const savedUser = localStorage.getItem("user");
@@ -66,6 +71,39 @@ function App() {
             setLoading(false);
         }
     };
+    
+    const handleViewBookings = async () => {
+    setBookingsLoading(true);
+    setBookingsError("");
+    setShowBookings(true);
+    setSelectedListing(null);
+    setShowBooking(false);
+
+    try {
+        const data = await getMyBookings();
+        setBookings(data.bookings);
+    } catch (error) {
+        setBookingsError(error.message);
+    } finally {
+        setBookingsLoading(false);
+    }
+};
+
+const handleCancelBooking = async (bookingId) => {
+    const confirmCancel = window.confirm(
+        "Are you sure you want to cancel this booking?"
+    );
+
+    if (!confirmCancel) return;
+
+    try {
+        await cancelBooking(bookingId);
+
+        await handleViewBookings();
+    } catch (error) {
+        setBookingsError(error.message);
+    }
+};
 
     const handleLogout = () => {
         localStorage.removeItem("token");
@@ -91,15 +129,62 @@ function App() {
     return (
         <div>
             <nav>
-                <h2>StayFinder</h2>
-                <p>Find your perfect stay</p>
+    <h2>StayFinder</h2>
+    <p>Find your perfect stay</p>
 
-                <button onClick={handleLogout}>
-                    Logout
-                </button>
-            </nav>
+    <button onClick={handleViewBookings}>
+        My Bookings
+    </button>
 
-            {selectedListing ? (
+    <button onClick={handleLogout}>
+        Logout
+    </button>
+</nav>
+
+            {showBookings ? (
+    <div className="listings">
+        <button onClick={() => setShowBookings(false)}>
+            Back to Listings
+        </button>
+
+        <h2>My Bookings</h2>
+
+        {bookingsLoading && <p>Loading bookings...</p>}
+
+        {bookingsError && <p className="error">{bookingsError}</p>}
+
+        {!bookingsLoading && !bookingsError && bookings.length === 0 && (
+            <p>You have not made any bookings yet.</p>
+        )}
+
+        <div className="listing-container">
+            {bookings.map((booking) => (
+                <div className="listing-card" key={booking._id}>
+                    <h3>{booking.listing?.title || "Listing unavailable"}</h3>
+
+                    <p>
+                        {booking.listing?.location?.city || "Unknown location"}
+                    </p>
+
+                    <p>Check-in: {booking.checkIn.slice(0, 10)}</p>
+                    <p>Check-out: {booking.checkOut.slice(0, 10)}</p>
+                    <p>Guests: {booking.guestsCount}</p>
+                    <p>Nights: {booking.numberOfNights}</p>
+
+                    <h4>Total: ₹{booking.totalPrice}</h4>
+                    <p>Status: {booking.status}</p>
+                    {booking.status === "confirmed" && (
+    <button
+        onClick={() => handleCancelBooking(booking._id)}
+    >
+        Cancel Booking
+    </button>
+)}
+                </div>
+            ))}
+        </div>
+    </div>
+) : selectedListing ? (
                 showBooking ? (
                     <Booking
                         listing={selectedListing}
