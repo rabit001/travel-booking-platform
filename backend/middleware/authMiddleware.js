@@ -70,5 +70,15 @@ const protect = async (req, res, next) => {
         });
     }
 };
+const requireHost = (req, res, next) => {
+    if (!req.user?.roles?.includes("host")) {
+        return res.status(403).json({
+            success: false,
+            message: "Host access required"
+        });
+    }
 
-module.exports = { protect };
+    next();
+};
+
+module.exports = { protect, requireHost };

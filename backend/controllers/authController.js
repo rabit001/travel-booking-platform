@@ -199,8 +199,50 @@ const getCurrentUser = (req, res) => {
         }
     });
 };
+const becomeHost = async (req, res) => {
+    try {
+        const user = await User.findByIdAndUpdate(
+            req.user._id,
+            {
+                $addToSet: { roles: "host" }
+            },
+            {
+                new: true,
+                runValidators: true
+            }
+        );
+
+        if (!user) {
+            return res.status(404).json({
+                success: false,
+                message: "User not found"
+            });
+        }
+
+        return res.status(200).json({
+            success: true,
+            message: "Host role activated successfully",
+            user: {
+                id: user._id,
+                name: user.name,
+                email: user.email,
+                roles: user.roles
+            }
+        });
+
+    } catch (error) {
+        console.error("Become host error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Something went wrong while activating host role"
+        });
+    }
+};
+
 module.exports = {
     registerUser,
     loginUser,
-    getCurrentUser
+    getCurrentUser,
+    becomeHost
 };

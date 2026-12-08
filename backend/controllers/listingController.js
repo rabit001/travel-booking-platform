@@ -445,18 +445,19 @@ const createListing = async (req, res) => {
         });
 
     } catch (error) {
-    console.error("Create listing error details:", error);
+        console.error("Create listing error details:", error);
 
-    return res.status(500).json({
-        success: false,
-        message: "Something went wrong while creating listing"
-    });
-
-
-        if (error.name === "ValidationError") {
+        if (error.name === "ValidationError" || error.name === "CastError") {
             return res.status(400).json({
                 success: false,
                 message: error.message
+            });
+        }
+
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "A listing with these details already exists"
             });
         }
 
@@ -471,6 +472,7 @@ const updateListing = async (req, res) => {
     try {
         const { id } = req.params;
         const body = req.body;
+
 
         // Validate listing ID
         if (!/^[0-9a-fA-F]{24}$/.test(id)) {
@@ -491,7 +493,12 @@ const updateListing = async (req, res) => {
                 message: "Invalid request body"
             });
         }
-
+        if (error.code === 11000) {
+            return res.status(409).json({
+                success: false,
+                message: "A listing with these details already exists"
+             });
+        }
         // Fields that the host is allowed to update
         const allowedFields = [
             "title",
@@ -852,10 +859,71 @@ const deleteListing = async (req, res) => {
     }
 };
 
+const getMyListings = async (req, res) => {
+    try {
+        const {
+            page = "1",
+            limit = "12"
+        } = req.query;
+
+        const currentPage = Number(page);
+        const pageLimit = Number(limit);
+
+        if (
+            !Number.isInteger(currentPage) ||
+            currentPage < 1 ||
+            !Number.isInteger(pageLimit) ||
+            pageLimit < 1 ||
+            pageLimit > 50
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid page or limit value"
+            });
+        }
+
+        const filter = {
+            host: req.user._id
+        };
+
+        const skip = (currentPage - 1) * pageLimit;
+
+        const [listings, total] = await Promise.all([
+            Listing.find(filter)
+                .select("-__v -images.storageKey")
+                .populate("host", "name")
+                .sort({ createdAt: -1 })
+                .skip(skip)
+                .limit(pageLimit),
+
+            Listing.countDocuments(filter)
+        ]);
+
+        return res.status(200).json({
+            success: true,
+            pagination: {
+                total,
+                page: currentPage,
+                limit: pageLimit,
+                totalPages: Math.ceil(total / pageLimit)
+            },
+            listings
+        });
+
+    } catch (error) {
+        console.error("Fetch my listings error:", error.message);
+
+        return res.status(500).json({
+            success: false,
+            message: "Something went wrong while fetching your listings"
+        });
+    }
+};
 module.exports = {
     getListings,
     getListingById,
     createListing,
     updateListing,
-    deleteListing
+    deleteListing,
+    getMyListings
 };

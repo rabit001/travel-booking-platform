@@ -7,6 +7,9 @@ import {
 import Auth from "./Auth";
 import Booking from "./Booking";
 import "./App.css";
+import MapView from "./MapView";
+import HostDashboard from "./HostDashboard";
+
 
 function App() {
     const [listings, setListings] = useState([]);
@@ -22,6 +25,7 @@ const [bookings, setBookings] = useState([]);
 const [bookingsLoading, setBookingsLoading] = useState(false);
 const [bookingsError, setBookingsError] = useState("");
 
+const [showHostDashboard, setShowHostDashboard] = useState(false);
     const [user, setUser] = useState(() => {
         const savedUser = localStorage.getItem("user");
         return savedUser ? JSON.parse(savedUser) : null;
@@ -135,13 +139,32 @@ const handleCancelBooking = async (bookingId) => {
     <button onClick={handleViewBookings}>
         My Bookings
     </button>
+    {user.roles?.includes("host") && (
+    <button
+        onClick={() => {
+            setShowHostDashboard(true);
+            setShowBookings(false);
+            setSelectedListing(null);
+            setShowBooking(false);
+        }}
+    >
+        Host Dashboard
+    </button>
+)}
 
     <button onClick={handleLogout}>
         Logout
     </button>
 </nav>
+{showHostDashboard ? (
+    <div className="listings">
+        <button onClick={() => setShowHostDashboard(false)}>
+            Back to Listings
+        </button>
 
-            {showBookings ? (
+        <HostDashboard />
+    </div>
+) : showBookings ? (
     <div className="listings">
         <button onClick={() => setShowBookings(false)}>
             Back to Listings
@@ -195,9 +218,11 @@ const handleCancelBooking = async (bookingId) => {
                         <button onClick={() => setSelectedListing(null)}>
                             Back to Listings
                         </button>
-
                         <h1>{selectedListing.title}</h1>
-
+                        <MapView
+    coordinates={selectedListing.location?.coordinates}
+    title={selectedListing.title}
+/>
                         {selectedListing.images?.length > 0 ? (
                             <img
                                 src={selectedListing.images[0].url}

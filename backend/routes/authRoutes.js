@@ -5,7 +5,8 @@ const router = express.Router();
 const {
     registerUser,
     loginUser,
-    getCurrentUser 
+    getCurrentUser,
+    becomeHost
 } = require("../controllers/authController");
 
 const { protect } = require("../middleware/authMiddleware");
@@ -18,5 +19,7 @@ router.post("/login", loginUser);
 router.post("/register", registerUser);
 
 router.get("/me", protect, getCurrentUser);
+
+router.post("/become-host", protect, becomeHost);
 
 module.exports = router;
