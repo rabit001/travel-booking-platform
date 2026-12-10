@@ -72,23 +72,14 @@ nav p {
 .listing-card h4 {
     color: #e65b50;
 }
-
-@media (max-width: 600px) {
-    nav {
-        padding: 15px 20px;
-    }
-
-    .listings {
-        padding: 20px;
-    }
-
-    .search input,
-    .search select,
-    .search button {
-        width: 90%;
-        margin: 6px 0;
-        box-sizing: border-box;
-    }
+.listing-card button,
+.listing-details button {
+    padding: 10px 18px;
+    background-color: #e65b50;
+    color: white;
+    border: none;
+    border-radius: 5px;
+    cursor: pointer;
 }
 .listing-image {
     width: 100%;
@@ -108,14 +99,40 @@ nav p {
     border-radius: 5px;
     margin-bottom: 10px;
 }
-.listing-card button,
-.listing-details button {
-    padding: 10px 18px;
-    background-color: #e65b50;
-    color: white;
-    border: none;
-    border-radius: 5px;
-    cursor: pointer;
+
+@media (max-width: 600px) {
+    nav {
+        display: flex;
+        flex-direction: column;
+        justify-content: center;
+        align-items: center;
+        gap: 10px;
+        padding: 15px 20px;
+    }
+
+    nav h2,
+    nav p {
+        margin: 0;
+        text-align: center;
+    }
+
+    nav button {
+        width: 100%;
+        max-width: 260px;
+        box-sizing: border-box;
+    }
+
+    .listings {
+        padding: 20px;
+    }
+
+    .search input,
+    .search select,
+    .search button {
+        width: 90%;
+        margin: 6px 0;
+        box-sizing: border-box;
+    }
 }
 
 .detail-image {
