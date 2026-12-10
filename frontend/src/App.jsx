@@ -326,14 +326,16 @@ const handleCancelBooking = async (bookingId) => {
     coordinates={selectedListing.location?.coordinates}
     title={selectedListing.title}
 />
+ 
+                        
                         {selectedListing.images?.length > 0 ? (
                             <img
-                            src={selectedListing.images[0].url}
-                            alt={selectedListing.title}
-                            className="detail-image"
-                            loading="lazy"
-                            decoding="async"
-                        />
+                                src={selectedListing.images[0].url}
+                                alt={selectedListing.title}
+                                className="detail-image"
+                                loading="lazy"
+                                decoding="async"
+                            />
                         ) : (
                             <div className="no-image">
                                 No image available
@@ -385,8 +387,6 @@ const handleCancelBooking = async (bookingId) => {
         </div>
     ))}
 </div>
-
-
                         {selectedListing.amenities?.length > 0 ? (
                             <ul>
                                 {selectedListing.amenities.map((amenity, index) => (
@@ -453,6 +453,8 @@ const handleCancelBooking = async (bookingId) => {
                                                 src={listing.images[0].url}
                                                 alt={listing.title}
                                                 className="listing-image"
+                                                loading="lazy"
+                                                decoding="async"
                                             />
                                         ) : (
                                             <div className="no-image">
