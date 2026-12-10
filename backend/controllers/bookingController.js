@@ -1,7 +1,7 @@
 const mongoose = require("mongoose");
 const Listing = require("../models/listing");
 const Booking = require("../models/booking");
-
+const Review = require("../models/review");
 const parseDateOnly = (value) => {
     if (
         typeof value !== "string" ||
@@ -270,6 +270,7 @@ const getMyBookings = async (req, res) => {
         const skip = (page - 1) * limit;
 
         const [bookings, total] = await Promise.all([
+
             Booking.find(filter)
                 .populate({
                     path: "listing",
@@ -285,7 +286,18 @@ const getMyBookings = async (req, res) => {
 
             Booking.countDocuments(filter)
         ]);
+        const reviewedBookingIds = await Review.distinct("booking", {
+    booking: { $in: bookings.map((booking) => booking._id) }
+});
 
+const reviewedBookingIdSet = new Set(
+    reviewedBookingIds.map((id) => id.toString())
+);
+
+const bookingsWithReviewStatus = bookings.map((booking) => ({
+    ...booking.toObject(),
+    hasReviewed: reviewedBookingIdSet.has(booking._id.toString())
+}));
         return res.status(200).json({
             success: true,
             pagination: {
@@ -294,7 +306,7 @@ const getMyBookings = async (req, res) => {
                 limit,
                 totalPages: Math.ceil(total / limit)
             },
-            bookings
+            bookings: bookingsWithReviewStatus
         });
 
     } catch (error) {
@@ -423,8 +435,71 @@ const cancelBooking = async (req, res) => {
     }
 };
 
+
+const checkAvailability = async (req, res) => {
+    try {
+        const { listingId, checkIn, checkOut } = req.query;
+
+        if (
+            typeof listingId !== "string" ||
+            !/^[0-9a-fA-F]{24}$/.test(listingId)
+        ) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid listing ID"
+            });
+        }
+
+        const checkInDate = parseDateOnly(checkIn);
+        const checkOutDate = parseDateOnly(checkOut);
+
+        if (!checkInDate || !checkOutDate || checkOutDate <= checkInDate) {
+            return res.status(400).json({
+                success: false,
+                message: "Invalid booking dates"
+            });
+        }
+
+        const listing = await Listing.findOne({
+            _id: listingId,
+            status: "published"
+        }).select("_id");
+
+        if (!listing) {
+            return res.status(404).json({
+                success: false,
+                message: "Listing not found or unavailable"
+            });
+        }
+
+        const overlappingBooking = await Booking.findOne({
+            listing: listing._id,
+            status: "confirmed",
+            checkIn: { $lt: checkOutDate },
+            checkOut: { $gt: checkInDate }
+        }).select("_id");
+
+        return res.status(200).json({
+            success: true,
+            available: !overlappingBooking,
+            message: overlappingBooking
+                ? "Listing is unavailable for selected dates"
+                : "Listing is available for selected dates"
+        });
+
+    } catch (error) {
+        console.error("Check availability error:", error);
+
+        return res.status(500).json({
+            success: false,
+            message: "Unable to check listing availability"
+        });
+    }
+};
+
 module.exports = {
     createBooking,
     getMyBookings,
-    cancelBooking
+    cancelBooking,
+    checkAvailability
 };

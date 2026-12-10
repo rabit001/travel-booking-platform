@@ -135,6 +135,18 @@ const listingSchema = new mongoose.Schema(
             type: String,
             enum: ["draft", "published", "inactive"],
             default: "draft"
+        },
+        averageRating: {
+            type: Number,
+            default: 0,
+            min: 0,
+            max: 5
+        },
+
+        reviewCount: {
+            type: Number,
+            default: 0,
+            min: 0
         }
     },
     {
@@ -145,6 +157,7 @@ const listingSchema = new mongoose.Schema(
 listingSchema.index({
     "location.coordinates": "2dsphere"
 });
+
 
 const Listing = mongoose.model("Listing", listingSchema);
 

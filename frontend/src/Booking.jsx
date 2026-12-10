@@ -1,6 +1,9 @@
 
-import { useState } from "react";
-import { createBooking } from "./services/bookingService";
+import { useEffect, useRef, useState } from "react";
+import {
+    createBooking,
+    checkAvailability
+} from "./services/bookingService";
 
 function Booking({ listing, onClose }) {
     const [checkIn, setCheckIn] = useState("");
@@ -10,7 +13,58 @@ function Booking({ listing, onClose }) {
     const [error, setError] = useState("");
     const [success, setSuccess] = useState("");
 
-    const today = new Date().toISOString().split("T")[0];
+    const [availability, setAvailability] = useState("idle");
+    const [availabilityMessage, setAvailabilityMessage] = useState("");
+
+    const requestId = useRef(0);
+
+    const now = new Date();
+    const today = [
+        now.getFullYear(),
+        String(now.getMonth() + 1).padStart(2, "0"),
+        String(now.getDate()).padStart(2, "0")
+    ].join("-");
+
+    useEffect(() => {
+        if (!checkIn || !checkOut || checkOut <= checkIn) {
+            setAvailability("idle");
+            setAvailabilityMessage("");
+            return;
+        }
+
+        const currentRequest = ++requestId.current;
+
+        const verifyAvailability = async () => {
+            setAvailability("checking");
+            setAvailabilityMessage("");
+
+            try {
+                const data = await checkAvailability({
+                    listingId: listing._id,
+                    checkIn,
+                    checkOut
+                });
+
+                if (currentRequest !== requestId.current) return;
+
+                setAvailability(
+                    data.available ? "available" : "unavailable"
+                );
+                setAvailabilityMessage(data.message);
+            } catch (error) {
+                if (currentRequest !== requestId.current) return;
+
+                setAvailability("error");
+                setAvailabilityMessage(error.message);
+            }
+        };
+
+        verifyAvailability();
+
+        return () => {
+            requestId.current++;
+        };
+    }, [listing._id, checkIn, checkOut]);
 
     const calculateNights = () => {
         if (!checkIn || !checkOut) return 0;
@@ -18,7 +72,10 @@ function Booking({ listing, onClose }) {
         const start = new Date(`${checkIn}T00:00:00`);
         const end = new Date(`${checkOut}T00:00:00`);
 
-        return Math.max(0, (end - start) / (1000 * 60 * 60 * 24));
+        return Math.max(
+            0,
+            (end - start) / (1000 * 60 * 60 * 24)
+        );
     };
 
     const nights = calculateNights();
@@ -41,6 +98,11 @@ function Booking({ listing, onClose }) {
 
         if (checkOut <= checkIn) {
             setError("Check-out must be after check-in");
+            return;
+        }
+
+        if (availability !== "available") {
+            setError("Please wait until date availability is confirmed");
             return;
         }
 
@@ -74,7 +136,15 @@ function Booking({ listing, onClose }) {
                     type="date"
                     value={checkIn}
                     min={today}
-                    onChange={(e) => setCheckIn(e.target.value)}
+                    onChange={(e) => {
+                        setCheckIn(e.target.value);
+
+                        if (checkOut && e.target.value >= checkOut) {
+                            setCheckOut("");
+                        }
+
+                        setError("");
+                    }}
                     required
                     disabled={loading || !!success}
                 />
@@ -84,10 +154,35 @@ function Booking({ listing, onClose }) {
                     type="date"
                     value={checkOut}
                     min={checkIn || today}
-                    onChange={(e) => setCheckOut(e.target.value)}
+                    onChange={(e) => {
+                        setCheckOut(e.target.value);
+                        setError("");
+                    }}
                     required
                     disabled={loading || !!success}
                 />
+
+                {availability === "checking" && (
+                    <p>Checking date availability...</p>
+                )}
+
+                {availability === "available" && (
+                    <p className="success">
+                        {availabilityMessage}
+                    </p>
+                )}
+
+                {availability === "unavailable" && (
+                    <p className="error">
+                        {availabilityMessage}
+                    </p>
+                )}
+
+                {availability === "error" && (
+                    <p className="error">
+                        {availabilityMessage}
+                    </p>
+                )}
 
                 <label>Guests</label>
                 <select
@@ -111,13 +206,23 @@ function Booking({ listing, onClose }) {
                 {success && <p className="success">{success}</p>}
 
                 {!success && (
-                    <button type="submit" disabled={loading}>
+                    <button
+                        type="submit"
+                        disabled={
+                            loading ||
+                            availability !== "available"
+                        }
+                    >
                         {loading ? "Booking..." : "Confirm Booking"}
                     </button>
                 )}
             </form>
 
-            <button type="button" onClick={onClose} disabled={loading}>
+            <button
+                type="button"
+                onClick={onClose}
+                disabled={loading}
+            >
                 Back
             </button>
         </div>

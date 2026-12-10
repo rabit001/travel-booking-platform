@@ -65,3 +65,37 @@ export const cancelBooking = async (bookingId) => {
 
     return data;
 };
+
+
+export const checkAvailability = async ({
+    listingId,
+    checkIn,
+    checkOut
+}) => {
+    const token = localStorage.getItem("token");
+
+    const params = new URLSearchParams({
+        listingId,
+        checkIn,
+        checkOut
+    });
+
+    const response = await fetch(
+        `${API_BASE_URL}/bookings/availability?${params}`,
+        {
+            headers: {
+                Authorization: `Bearer ${token}`
+            }
+        }
+    );
+
+    const data = await response.json();
+
+    if (!response.ok) {
+        throw new Error(
+            data.message || "Unable to check availability"
+        );
+    }
+
+    return data;
+};

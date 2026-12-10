@@ -3,7 +3,12 @@ import { useEffect, useState } from "react";
 import {
     getListings,
     getListingById
-} from "./services/listingService";
+}
+from "./services/listingService";
+import {
+    getListingReviews,
+    createReview
+} from "./services/reviewService";
 import Auth from "./Auth";
 import Booking from "./Booking";
 import "./App.css";
@@ -19,7 +24,16 @@ function App() {
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState("");
     const [showBooking, setShowBooking] = useState(false);
+    const [reviews, setReviews] = useState([]);
+const [averageRating, setAverageRating] = useState(0);
+const [reviewCount, setReviewCount] = useState(0);
+const [reviewsLoading, setReviewsLoading] = useState(false);
+const [reviewError, setReviewError] = useState("");
+const [reviewRating, setReviewRating] = useState(5);
+const [reviewComment, setReviewComment] = useState("");
+const [reviewSubmitting, setReviewSubmitting] = useState(false);
 const [showBookings, setShowBookings] = useState(false);
+
 
 const [bookings, setBookings] = useState([]);
 const [bookingsLoading, setBookingsLoading] = useState(false);
@@ -40,6 +54,26 @@ const [showHostDashboard, setShowHostDashboard] = useState(false);
                 setError(error.message);
             });
     }, []);
+
+const loadListingReviews = async (listingId) => {
+    setReviewsLoading(true);
+    setReviewError("");
+
+    try {
+        const data = await getListingReviews(listingId);
+
+        setReviews(data.reviews || []);
+        setAverageRating(data.averageRating || 0);
+        setReviewCount(data.reviewCount || 0);
+    } catch (error) {
+        setReviewError(error.message);
+        setReviews([]);
+        setAverageRating(0);
+        setReviewCount(0);
+    } finally {
+        setReviewsLoading(false);
+    }
+};
 
     const searchListings = async () => {
         setLoading(true);
@@ -62,12 +96,14 @@ const [showHostDashboard, setShowHostDashboard] = useState(false);
     };
 
     const viewDetails = async (id) => {
+
         setLoading(true);
         setError("");
 
         try {
             const data = await getListingById(id);
             setSelectedListing(data.listing);
+            await loadListingReviews(id);
             setShowBooking(false);
         } catch (error) {
             setError(error.message);
@@ -75,7 +111,7 @@ const [showHostDashboard, setShowHostDashboard] = useState(false);
             setLoading(false);
         }
     };
-    
+
     const handleViewBookings = async () => {
     setBookingsLoading(true);
     setBookingsError("");
@@ -90,6 +126,35 @@ const [showHostDashboard, setShowHostDashboard] = useState(false);
         setBookingsError(error.message);
     } finally {
         setBookingsLoading(false);
+    }
+};
+
+const handleSubmitReview = async (bookingId) => {
+
+    if (!reviewComment.trim()) {
+        setReviewError("Please enter a review comment.");
+        return;
+    }
+
+    setReviewSubmitting(true);
+    setReviewError("");
+
+    try {
+        await createReview({
+            bookingId,
+            rating: reviewRating,
+            comment: reviewComment
+        });
+        setReviewComment("");
+        setReviewRating(5);
+
+        alert("Review submitted successfully.");
+
+        await handleViewBookings();
+    } catch (error) {
+        setReviewError(error.message);
+    } finally {
+        setReviewSubmitting(false);
     }
 };
 
@@ -196,6 +261,44 @@ const handleCancelBooking = async (bookingId) => {
 
                     <h4>Total: ₹{booking.totalPrice}</h4>
                     <p>Status: {booking.status}</p>
+
+{booking.status === "completed" &&
+ !booking.hasReviewed && (
+    <div className="review-form">
+        <h4>Write a Review</h4>
+
+        <label>Rating</label>
+        <select
+            value={reviewRating}
+            onChange={(e) => setReviewRating(Number(e.target.value))}
+        >
+            <option value={5}>5 - Excellent</option>
+            <option value={4}>4 - Very Good</option>
+            <option value={3}>3 - Good</option>
+            <option value={2}>2 - Fair</option>
+            <option value={1}>1 - Poor</option>
+        </select>
+
+        <textarea
+            placeholder="Write your experience..."
+            value={reviewComment}
+            onChange={(e) => setReviewComment(e.target.value)}
+            maxLength={1000}
+        />
+
+        <button
+            onClick={() => handleSubmitReview(booking._id)}
+            disabled={reviewSubmitting}
+        >
+            {reviewSubmitting ? "Submitting..." : "Submit Review"}
+        </button>
+
+        {reviewError && (
+            <p className="error">{reviewError}</p>
+        )}
+    </div>
+)}
+
                     {booking.status === "confirmed" && (
     <button
         onClick={() => handleCancelBooking(booking._id)}
@@ -250,6 +353,37 @@ const handleCancelBooking = async (bookingId) => {
                         <p>Bathrooms: {selectedListing.bathrooms}</p>
 
                         <h3>Amenities</h3>
+
+<h3>Guest Reviews</h3>
+
+<div className="review-summary">
+    <h2>{averageRating.toFixed(1)} / 5</h2>
+    <p>{reviewCount} Reviews</p>
+</div>
+
+{reviewsLoading && <p>Loading reviews...</p>}
+
+{reviewError && (
+    <p className="error">{reviewError}</p>
+)}
+
+{!reviewsLoading && !reviewError && reviews.length === 0 && (
+    <p>No reviews yet. Be the first to review this property.</p>
+)}
+
+<div className="reviews-list">
+    {reviews.map((review) => (
+        <div className="review-card" key={review._id}>
+            <h4>{review.author?.name || "Guest"}</h4>
+            <p>Rating: {review.rating} / 5</p>
+            <p>{review.comment}</p>
+            <small>
+                {new Date(review.createdAt).toLocaleDateString()}
+            </small>
+        </div>
+    ))}
+</div>
+
 
                         {selectedListing.amenities?.length > 0 ? (
                             <ul>
