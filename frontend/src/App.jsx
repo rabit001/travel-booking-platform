@@ -328,10 +328,12 @@ const handleCancelBooking = async (bookingId) => {
 />
                         {selectedListing.images?.length > 0 ? (
                             <img
-                                src={selectedListing.images[0].url}
-                                alt={selectedListing.title}
-                                className="detail-image"
-                            />
+                            src={selectedListing.images[0].url}
+                            alt={selectedListing.title}
+                            className="detail-image"
+                            loading="lazy"
+                            decoding="async"
+                        />
                         ) : (
                             <div className="no-image">
                                 No image available

@@ -136,10 +136,12 @@ function HostDashboard() {
                         >
                             {listing.images?.length > 0 ? (
                                 <img
-                                    src={listing.images[0].url}
-                                    alt={listing.title}
-                                    className="dashboard-listing-image"
-                                />
+                                src={listing.images[0].url}
+                                alt={listing.title}
+                                className="dashboard-listing-image"
+                                loading="lazy"
+                                decoding="async"
+                            />
                             ) : (
                                 <div className="dashboard-no-image">
                                     No image available
